@@ -446,6 +446,7 @@
       <button data-mode="population">Lidnatost</button>
       <button data-mode="smallest">Nejméně lidnaté</button>
       <button data-mode="density">Hustota</button>
+      <button data-mode="cities">Města</button>
     </nav>
     <div class="prompt-row">
       <div class="prompt" id="promptText">Načítám mapu…</div>
@@ -612,6 +613,38 @@ var DENSITY_HIGH = [
 ];
 var DEN_POINTS = DENSITY_LOW.concat(DENSITY_HIGH).filter(function(t){ return t.kind === "point"; });
 
+/* velká města ze slepé mapy: klikne se na místo */
+var CITIES = [
+  {label:"Los Angeles", lon:-118.24, lat:34.05},
+  {label:"Chicago", lon:-87.63, lat:41.88},
+  {label:"New York", lon:-74.01, lat:40.71},
+  {label:"Mexiko (město)", lon:-99.13, lat:19.43},
+  {label:"Rio de Janeiro", lon:-43.17, lat:-22.91},
+  {label:"São Paulo", lon:-46.63, lat:-23.55},
+  {label:"Buenos Aires", lon:-58.38, lat:-34.6},
+  {label:"Londýn", lon:-0.13, lat:51.51},
+  {label:"Porúří (Ruhr)", lon:7.01, lat:51.45},
+  {label:"Paříž", lon:2.35, lat:48.86},
+  {label:"Moskva", lon:37.62, lat:55.76},
+  {label:"Istanbul", lon:28.98, lat:41.01},
+  {label:"Káhira", lon:31.24, lat:30.04},
+  {label:"Lagos", lon:3.38, lat:6.52},
+  {label:"Teherán", lon:51.39, lat:35.69},
+  {label:"Karáčí", lon:67.01, lat:24.86},
+  {label:"Dillí", lon:77.21, lat:28.61},
+  {label:"Bombaj (Mumbai)", lon:72.88, lat:19.08},
+  {label:"Kalkata", lon:88.36, lat:22.57},
+  {label:"Peking", lon:116.41, lat:39.9},
+  {label:"Soul", lon:126.98, lat:37.57},
+  {label:"Tokio", lon:139.69, lat:35.68},
+  {label:"Ósaka", lon:135.5, lat:34.69},
+  {label:"Šanghaj", lon:121.47, lat:31.23},
+  {label:"Kanton (Guangzhou)", lon:113.26, lat:23.13},
+  {label:"Manila", lon:120.98, lat:14.6},
+  {label:"Bangkok", lon:100.5, lat:13.76},
+  {label:"Jakarta", lon:106.85, lat:-6.21}
+];
+
 var RIVER_STATES = ["Minnesota","Wisconsin","Iowa","Illinois","Missouri","Kentucky","Tennessee","Arkansas","Mississippi","Louisiana"];
 
 function normalize(s){
@@ -647,6 +680,7 @@ var findOnDone = null;
 
 var smQueue = [], smIdx = 0, smFound = 0, smRevealed = 0, smLocked = true;
 var smActive = false, popA = null;
+var smSet = null, smCities = false;
 var denQueue = [], denIdx = 0, denFound = 0, denRevealed = 0, denLocked = true, denActive = false, denPartIdx = 0, denParts = [], denStats = [];
 
 var promptText = document.getElementById("promptText");
@@ -686,7 +720,7 @@ function start(saved){
     try{
       var q = new URLSearchParams(location.search).get("mode");
       if(q === "populous") q = "population";
-      if(["capitals","africa","america","river","population","smallest","density"].indexOf(q) >= 0) m0 = q;
+      if(["capitals","africa","america","river","population","smallest","density","cities"].indexOf(q) >= 0) m0 = q;
     }catch(e){}
     setMode(m0);
   }).catch(function(err){
@@ -853,6 +887,8 @@ function setMode(m){
     startSmallest();
   } else if(m==="density"){
     startDensity();
+  } else if(m==="cities"){
+    startCities();
   }
 }
 
@@ -1100,11 +1136,22 @@ function zoomToPoint(p, k){
 }
 
 function startSmallest(){
+  smCities = false;
+  startPointQuiz(SMALLEST);
+}
+
+function startCities(){
+  smCities = true;
+  startPointQuiz(CITIES);
+}
+
+function startPointQuiz(set){
+  smSet = set;
   smActive = true;
   activeTextChecker = null;
   landPaths.classed("correct wrong revealed", false);
   svg.interrupt().transition().duration(300).call(zoomBehavior.transform, d3.zoomIdentity);
-  smQueue = shuffle(SMALLEST.slice());
+  smQueue = shuffle(set.slice());
   smIdx = 0; smFound = 0; smRevealed = 0;
   showSmallTarget();
 }
@@ -1116,19 +1163,29 @@ function showSmallTarget(){
   answerRow.hidden = true;
   feedback.classList.remove("show","ok","bad");
 
+  if(smCities){
+    svg.interrupt().transition().duration(300).call(zoomBehavior.transform, d3.zoomIdentity);
+  }
+
   if(smIdx >= smQueue.length){
     findRow.hidden = true;
     smLocked = true;
+    if(smCities){
+      showEnd("Města hotova!", "Prošel/prošla jsi všech "+smQueue.length+" měst. Sám/sama jsi trefil/trefila "+smFound+", "+smRevealed+" ti Atlas ukázal.");
+      return;
+    }
     var a = popA ? "Nejlidnatější: sám/sama jsi našel/našla "+popA.found+" z "+popA.n+", "+popA.revealed+" ti Atlas ukázal. " : "";
     showEnd(popA ? "Lidnatost hotova!" : "Nejméně lidnaté hotovy!", a + "Nejméně lidnaté: sám/sama jsi trefil/trefila "+smFound+" z "+smQueue.length+", "+smRevealed+" ti Atlas ukázal.");
     return;
   }
   var t = smQueue[smIdx];
   findRow.hidden = false;
-  answerLabel.textContent = "Přibliž mapu a klikni na místo, kde stát leží";
-  progressLabel.textContent = "Nejméně lidnaté · "+(smIdx+1)+" / "+smQueue.length;
+  answerLabel.textContent = smCities ? "Klikni na místo, kde město leží" : "Přibliž mapu a klikni na místo, kde stát leží";
+  progressLabel.textContent = (smCities ? "Města · " : "Nejméně lidnaté · ")+(smIdx+1)+" / "+smQueue.length;
   promptText.innerHTML = "Klikni na: <span class='target'>"+t.label+"</span>";
-  subPrompt.textContent = "Teď 10 nejméně lidnatých států. Jsou moc malé na hranice v mapě: přibliž mapu a klikni do místa, kde leží. Nevíš-li, nech si ho ukázat.";
+  subPrompt.textContent = smCities
+    ? "Klikni na mapě tam, kde město leží. U měst blízko sebe si mapu přibliž. Nevíš-li, nech si ho ukázat."
+    : "Teď 10 nejméně lidnatých států. Jsou moc malé na hranice v mapě: přibliž mapu a klikni do místa, kde leží. Nevíš-li, nech si ho ukázat.";
 }
 
 function smResolve(wasRevealed){
@@ -1142,14 +1199,14 @@ function smResolve(wasRevealed){
   var p = projection([t.lon, t.lat]);
   gMarks.selectAll("*").remove();
   drawMark(p, wasRevealed ? "revealed" : "correct", 14, t.label);
-  zoomToPoint(p, 12);
+  zoomToPoint(p, smCities ? 6 : 12);
 
-  var cap = t.capital
+  var cap = smCities ? "<b>"+t.label+"</b>" : (t.capital
     ? "Hlavní město: <b>"+t.capital+"</b>"
-    : "Hlavní město nemá <span class='answer-reveal'>(každý atol má vlastní správní centrum)</span>";
+    : "Hlavní město nemá <span class='answer-reveal'>(každý atol má vlastní správní centrum)</span>");
   feedback.classList.remove("bad");
   feedback.classList.add("show","ok");
-  feedback.innerHTML = (wasRevealed ? "Tady je: <b>"+t.label+"</b>. " : "Správně! ✓ ") + cap;
+  feedback.innerHTML = (wasRevealed ? (smCities ? "Tady je: " : "Tady je: <b>"+t.label+"</b>. ") : "Správně! ✓ ") + cap;
   showNextUI(function(){ smIdx++; showSmallTarget(); });
 }
 
@@ -1167,7 +1224,7 @@ function onMapClick(ev){
     return Math.hypot(q[0] - mp[0], q[1] - mp[1]) * tr.k;
   }
   var dCur = screenDist(t);
-  var nearest = SMALLEST.every(function(o){ return o === t || screenDist(o) >= dCur; });
+  var nearest = smSet.every(function(o){ return o === t || screenDist(o) >= dCur; });
   if(dCur <= HIT_RADIUS && nearest){
     smResolve(false);
     return;
